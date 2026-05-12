@@ -8,6 +8,19 @@ This repository provides a **Windows desktop dashboard** where you can:
 - Export a plan artifact
 - Detect and display available GPU backend (CUDA / DirectML / CPU fallback)
 
+## Run the UI (recommended)
+```powershell
+python .\app.py
+```
+You should see: `Launching SDLC Agents Dashboard window...` and then the desktop window opens.
+
+## If you only want CLI/headless mode
+```powershell
+python .\app.py --headless
+```
+This mode prints a completion line and writes a minimal artifact without opening a window.
+
+## Full setup on Windows (PowerShell)
 ## Files
 - `app.py` - Tkinter desktop application window (dashboard + chatbot + progress bar).
 - `agents/sdlc_agents_windows.json` - runtime config for the app.
@@ -32,6 +45,10 @@ pip install -r requirements.txt
 python .\app.py
 ```
 
+## Troubleshooting
+- If you see a line like `Headless run complete...`, you likely ran with `--headless`.
+- If you still see `SDLC Windows app complete...`, your local file is older; pull latest changes and re-run.
+- If no window appears, ensure you are running in a desktop session (not headless terminal only).
 ## Dashboard features
 1. **Dashboard panel** shows platform and GPU backend status.
 2. **Chat bot panel** accepts user input and suggests which SDLC role(s) should handle the request.

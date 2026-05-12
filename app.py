@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import queue
 import threading
@@ -78,6 +79,18 @@ class SDLCDashboardApp:
     def _build_ui(self) -> None:
         main = ttk.Frame(self.root, padding=12)
         main.pack(fill="both", expand=True)
+        top = ttk.Frame(main)
+        top.pack(fill="x")
+        self.platform_label = ttk.Label(top, text="Platform: -")
+        self.platform_label.pack(side="left", padx=(0, 16))
+        self.gpu_label = ttk.Label(top, text="GPU: -")
+        self.gpu_label.pack(side="left", padx=(0, 16))
+        ttk.Button(top, text="Refresh GPU", command=self._refresh_gpu).pack(side="right")
+
+        middle = ttk.Panedwindow(main, orient="horizontal")
+        middle.pack(fill="both", expand=True, pady=10)
+        left = ttk.Frame(middle, padding=8)
+        middle.add(left, weight=1)
 
         top = ttk.Frame(main)
         top.pack(fill="x")
@@ -103,6 +116,9 @@ class SDLCDashboardApp:
 
         right = ttk.Frame(middle, padding=8)
         middle.add(right, weight=2)
+        ttk.Label(right, text="Chat Bot", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.chat_log = tk.Text(right, state="disabled", wrap="word", height=22)
+        self.chat_log.pack(fill="both", expand=True, pady=(6, 8))
 
         ttk.Label(right, text="Chat Bot", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         self.chat_log = tk.Text(right, state="disabled", wrap="word", height=22)
@@ -117,6 +133,8 @@ class SDLCDashboardApp:
 
         bottom = ttk.LabelFrame(main, text="Work Progress", padding=10)
         bottom.pack(fill="x")
+        self.progress = ttk.Progressbar(bottom, mode="determinate", maximum=100)
+        self.progress.pack(fill="x")
 
         self.progress = ttk.Progressbar(bottom, mode="determinate", maximum=100)
         self.progress.pack(fill="x")
@@ -130,6 +148,9 @@ class SDLCDashboardApp:
         platform = self.config.get("platform", {})
         self.platform_label.config(text=f"Platform: {platform.get('os', '-')} / {platform.get('shell', '-')}")
         self.gpu_label.config(text=f"GPU: {self.gpu['name']} (enabled={self.gpu['enabled']})")
+        self.agent_list.delete(0, tk.END)
+        for agent in self.config.get("agents", []):
+            self.agent_list.insert(tk.END, f"{agent.get('title')} ({agent.get('id')})")
 
         self.agent_list.delete(0, tk.END)
         for agent in self.config.get("agents", []):
@@ -172,6 +193,7 @@ class SDLCDashboardApp:
     def _start_workflow(self) -> None:
         self.progress["value"] = 0
         self._append_chat("bot", "Workflow started.")
+        threading.Thread(target=self._workflow_runner, daemon=True).start()
         thread = threading.Thread(target=self._workflow_runner, daemon=True)
         thread.start()
         self.root.after(100, self._drain_progress)
@@ -179,6 +201,10 @@ class SDLCDashboardApp:
     def _workflow_runner(self) -> None:
         steps = self.config.get("workflows", {}).get("sprint_execution", {}).get("steps", [])
         total = max(1, len(steps))
+        for idx, _ in enumerate(steps, start=1):
+            time.sleep(0.6)
+            self.progress_events.put(int((idx / total) * 100))
+            self.progress_events.put(-idx)
         for idx, step in enumerate(steps, start=1):
             time.sleep(0.6)
             progress = int((idx / total) * 100)
@@ -194,6 +220,9 @@ class SDLCDashboardApp:
             if value >= 0:
                 self.progress["value"] = value
             else:
+                i = abs(value) - 1
+                if 0 <= i < len(steps):
+                    self._append_chat("bot", f"Step complete: {steps[i]}")
                 step_index = abs(value) - 1
                 if 0 <= step_index < len(steps):
                     self._append_chat("bot", f"Step complete: {steps[step_index]}")
@@ -214,6 +243,17 @@ class SDLCDashboardApp:
         messagebox.showinfo("Export Complete", f"Execution plan exported to:\n{self.output_path}")
 
 
+def run_headless(config_path: Path, output_path: Path) -> None:
+    cfg = load_config(config_path)
+    gpu = detect_gpu_backend()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps({"platform": cfg.get("platform", {}), "gpu": gpu}, indent=2), encoding="utf-8")
+    print(f"Headless run complete. Backend={gpu['name']} enabled={gpu['enabled']}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Windows SDLC dashboard app")
+    parser.add_argument("--headless", action="store_true", help="Run without UI and export minimal artifact")
 def main() -> None:
     root = tk.Tk()
     SDLCDashboardApp(root)
@@ -224,6 +264,14 @@ def main() -> None:
     parser.add_argument("--output", default="artifacts/execution_plan.json")
     args = parser.parse_args()
 
+    if args.headless:
+        run_headless(Path(args.config), Path(args.output))
+        return
+
+    print("Launching SDLC Agents Dashboard window...")
+    root = tk.Tk()
+    SDLCDashboardApp(root)
+    root.mainloop()
     cfg = load_config(Path(args.config))
     gpu = detect_gpu_backend()
     out = {
