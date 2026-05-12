@@ -1,30 +1,24 @@
-# SDLC Agents for Windows Software Teams
+# SDLC Agents Windows Application (GPU-Ready)
 
-This repository contains a ready-to-use SDLC multi-agent definition for a software company running on **Windows OS**.
+A Windows-ready SDLC application is included in this repository.
 
-## Included roles
+## Application files
+- `app.py` - executable application for Windows orchestration and GPU backend detection.
+- `agents/sdlc_agents_windows.json` - application config consumed directly by the app.
+- `agents/sdlc_agents_windows.yaml` - extended human-readable role specification.
 
-- Product Manager / Owner
-- Software Developer
-- UI/UX Designer
-- Tester / QA Engineer
-- DevOps Engineer
-- Project Manager / Scrum Master
-
-## File
-
-- `agents/sdlc_agents_windows.yaml`: Agent definitions, responsibilities, outputs, KPIs, and a Windows execution section.
-
-## Quick start (PowerShell)
-
+## Run on Windows PowerShell
 ```powershell
-New-Item -ItemType Directory -Force .\artifacts
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python .\orchestrator.py --config .\agents\sdlc_agents_windows.yaml
+pip install -r requirements.txt
+python .\app.py --config .\agents\sdlc_agents_windows.json --output .\artifacts\execution_plan.json
 ```
 
-## Notes
+## GPU support
+The app attempts to run with:
+1. CUDA (PyTorch)
+2. DirectML (ONNX Runtime on Windows)
+3. CPU fallback
 
-- The YAML is tool-agnostic and can be adapted for internal orchestration scripts.
-- The role definitions are designed for agile sprint delivery with clear handoffs.
+The selected backend is shown in the console and written to the output JSON.

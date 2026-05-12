@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "name": "software-company-sdlc-agents-windows",
+  "platform": {
+    "os": "windows",
+    "shell": "powershell",
+    "min_version": "5.1"
+  },
+  "agents": [
+    {"id":"product-manager-owner","title":"Product Manager / Product Owner"},
+    {"id":"software-developer","title":"Software Developer"},
+    {"id":"ui-ux-designer","title":"UI/UX Designer"},
+    {"id":"tester-qa","title":"Tester / QA Engineer"},
+    {"id":"devops-engineer","title":"DevOps Engineer"},
+    {"id":"project-manager-scrum-master","title":"Project Manager / Scrum Master"}
+  ],
+  "workflows": {
+    "sprint_execution": {
+      "steps": [
+        "Product Manager prepares prioritized backlog and acceptance criteria.",
+        "Scrum Master runs planning and commits sprint scope.",
+        "Designer prepares UX assets for selected stories.",
+        "Developers implement and submit pull requests.",
+        "QA validates stories and regression suite.",
+        "DevOps deploys to staging and production with gates.",
+        "Team runs review and retrospective; feed learning into next sprint."
+      ]
+    }
+  }
+}
