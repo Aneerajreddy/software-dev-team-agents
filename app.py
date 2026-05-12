@@ -11,6 +11,10 @@ from typing import Any
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+import argparse, json
+from pathlib import Path
+from typing import Any
+
 
 def detect_gpu_backend() -> dict[str, Any]:
     backend = {"enabled": False, "name": "cpu", "details": "No GPU backend detected."}
@@ -38,6 +42,16 @@ def detect_gpu_backend() -> dict[str, Any]:
     except Exception:
         pass
 
+        if torch.cuda.is_available():
+            return {"enabled": True, "name": "cuda", "details": f"CUDA device detected: {torch.cuda.get_device_name(0)}"}
+    except Exception:
+        pass
+    try:
+        import onnxruntime as ort  # type: ignore
+        if "DmlExecutionProvider" in ort.get_available_providers():
+            return {"enabled": True, "name": "directml", "details": "DirectML provider detected via ONNX Runtime."}
+    except Exception:
+        pass
     return backend
 
 
@@ -77,6 +91,25 @@ class SDLCDashboardApp:
         middle.pack(fill="both", expand=True, pady=10)
         left = ttk.Frame(middle, padding=8)
         middle.add(left, weight=1)
+
+        top = ttk.Frame(main)
+        top.pack(fill="x")
+
+        self.platform_label = ttk.Label(top, text="Platform: -")
+        self.platform_label.pack(side="left", padx=(0, 16))
+
+        self.gpu_label = ttk.Label(top, text="GPU: -")
+        self.gpu_label.pack(side="left", padx=(0, 16))
+
+        refresh_btn = ttk.Button(top, text="Refresh GPU", command=self._refresh_gpu)
+        refresh_btn.pack(side="right")
+
+        middle = ttk.Panedwindow(main, orient="horizontal")
+        middle.pack(fill="both", expand=True, pady=10)
+
+        left = ttk.Frame(middle, padding=8)
+        middle.add(left, weight=1)
+
         ttk.Label(left, text="Agents", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         self.agent_list = tk.Listbox(left, height=20)
         self.agent_list.pack(fill="both", expand=True, pady=(6, 0))
@@ -86,6 +119,11 @@ class SDLCDashboardApp:
         ttk.Label(right, text="Chat Bot", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         self.chat_log = tk.Text(right, state="disabled", wrap="word", height=22)
         self.chat_log.pack(fill="both", expand=True, pady=(6, 8))
+
+        ttk.Label(right, text="Chat Bot", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.chat_log = tk.Text(right, state="disabled", wrap="word", height=22)
+        self.chat_log.pack(fill="both", expand=True, pady=(6, 8))
+
         chat_input_frame = ttk.Frame(right)
         chat_input_frame.pack(fill="x")
         self.chat_entry = ttk.Entry(chat_input_frame)
@@ -97,6 +135,10 @@ class SDLCDashboardApp:
         bottom.pack(fill="x")
         self.progress = ttk.Progressbar(bottom, mode="determinate", maximum=100)
         self.progress.pack(fill="x")
+
+        self.progress = ttk.Progressbar(bottom, mode="determinate", maximum=100)
+        self.progress.pack(fill="x")
+
         actions = ttk.Frame(bottom)
         actions.pack(fill="x", pady=(8, 0))
         ttk.Button(actions, text="Start Workflow", command=self._start_workflow).pack(side="left")
@@ -109,6 +151,11 @@ class SDLCDashboardApp:
         self.agent_list.delete(0, tk.END)
         for agent in self.config.get("agents", []):
             self.agent_list.insert(tk.END, f"{agent.get('title')} ({agent.get('id')})")
+
+        self.agent_list.delete(0, tk.END)
+        for agent in self.config.get("agents", []):
+            self.agent_list.insert(tk.END, f"{agent.get('title')} ({agent.get('id')})")
+
         self._append_chat("bot", "Dashboard ready. Enter instructions for SDLC agents.")
 
     def _append_chat(self, sender: str, message: str) -> None:
@@ -123,6 +170,8 @@ class SDLCDashboardApp:
             return
         self.chat_entry.delete(0, tk.END)
         self._append_chat("you", text)
+
+        # lightweight rule-based chatbot routing inputs to role suggestions
         lowered = text.lower()
         if "requirement" in lowered or "priority" in lowered:
             response = "Route to Product Manager/Owner: refine backlog and acceptance criteria."
@@ -145,6 +194,8 @@ class SDLCDashboardApp:
         self.progress["value"] = 0
         self._append_chat("bot", "Workflow started.")
         threading.Thread(target=self._workflow_runner, daemon=True).start()
+        thread = threading.Thread(target=self._workflow_runner, daemon=True)
+        thread.start()
         self.root.after(100, self._drain_progress)
 
     def _workflow_runner(self) -> None:
@@ -154,6 +205,11 @@ class SDLCDashboardApp:
             time.sleep(0.6)
             self.progress_events.put(int((idx / total) * 100))
             self.progress_events.put(-idx)
+        for idx, step in enumerate(steps, start=1):
+            time.sleep(0.6)
+            progress = int((idx / total) * 100)
+            self.progress_events.put(progress)
+            self.progress_events.put(-idx)  # marker for chat updates
 
     def _drain_progress(self) -> None:
         steps = self.config.get("workflows", {}).get("sprint_execution", {}).get("steps", [])
@@ -167,6 +223,9 @@ class SDLCDashboardApp:
                 i = abs(value) - 1
                 if 0 <= i < len(steps):
                     self._append_chat("bot", f"Step complete: {steps[i]}")
+                step_index = abs(value) - 1
+                if 0 <= step_index < len(steps):
+                    self._append_chat("bot", f"Step complete: {steps[step_index]}")
         if updated and self.progress["value"] >= 100:
             self._append_chat("bot", "Workflow complete.")
             return
@@ -195,6 +254,12 @@ def run_headless(config_path: Path, output_path: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Windows SDLC dashboard app")
     parser.add_argument("--headless", action="store_true", help="Run without UI and export minimal artifact")
+def main() -> None:
+    root = tk.Tk()
+    SDLCDashboardApp(root)
+    root.mainloop()
+def main() -> None:
+    parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="agents/sdlc_agents_windows.json")
     parser.add_argument("--output", default="artifacts/execution_plan.json")
     args = parser.parse_args()
@@ -207,6 +272,19 @@ def main() -> None:
     root = tk.Tk()
     SDLCDashboardApp(root)
     root.mainloop()
+    cfg = load_config(Path(args.config))
+    gpu = detect_gpu_backend()
+    out = {
+        "platform": cfg.get("platform", {}),
+        "gpu": gpu,
+        "agent_count": len(cfg.get("agents", [])),
+        "agents": cfg.get("agents", []),
+        "workflow_steps": cfg.get("workflows", {}).get("sprint_execution", {}).get("steps", [])
+    }
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(out, indent=2), encoding="utf-8")
+    print(f"SDLC Windows app complete. Backend={gpu['name']} enabled={gpu['enabled']}")
 
 
 if __name__ == "__main__":
