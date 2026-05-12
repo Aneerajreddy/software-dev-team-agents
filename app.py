@@ -59,10 +59,63 @@ def load_config(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+class RoleLLMManager:
+    """Loads one local LLM per SDLC role with GPU acceleration via llama.cpp when available."""
+
+    def __init__(self, config: dict[str, Any], gpu: dict[str, Any]) -> None:
+        self.gpu = gpu
+        self.models: dict[str, Any] = {}
+        self.role_to_model: dict[str, str] = config.get("llm", {}).get("role_model_map", {})
+        self.model_specs: dict[str, Any] = config.get("llm", {}).get("models", {})
+        self._load_models()
+
+    def _load_models(self) -> None:
+        try:
+            from llama_cpp import Llama  # type: ignore
+        except Exception:
+            self.models = {}
+            return
+
+        gpu_layers = 0 if not self.gpu.get("enabled") else 35
+        for model_id, spec in self.model_specs.items():
+            model_path = spec.get("path")
+            if not model_path:
+                continue
+            p = Path(model_path)
+            if not p.exists():
+                continue
+            try:
+                self.models[model_id] = Llama(
+                    model_path=str(p),
+                    n_ctx=int(spec.get("context", 2048)),
+                    n_gpu_layers=int(spec.get("gpu_layers", gpu_layers)),
+                    verbose=False,
+                )
+            except Exception:
+                continue
+
+    def ask(self, role_id: str, prompt: str) -> str:
+        model_id = self.role_to_model.get(role_id)
+        llm = self.models.get(model_id) if model_id else None
+        if llm is None:
+            return f"[{role_id}] No local model loaded. Configure a GGUF model path in agents/sdlc_agents_windows.json"
+
+        result = llm.create_chat_completion(
+            messages=[
+                {"role": "system", "content": f"You are the {role_id} assistant in an SDLC team."},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.2,
+            max_tokens=300,
+        )
+        return result["choices"][0]["message"]["content"].strip()
+
+
 class SDLCDashboardApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("SDLC Agents Dashboard (Windows)")
+        self.root.geometry("1020x700")
         self.root.geometry("980x680")
 
         self.config_path = Path("agents/sdlc_agents_windows.json")
@@ -71,6 +124,7 @@ class SDLCDashboardApp:
 
         self.config = load_config(self.config_path)
         self.gpu = detect_gpu_backend()
+        self.llm_manager = RoleLLMManager(self.config, self.gpu)
 
         self.progress_events: queue.Queue[int] = queue.Queue()
         self._build_ui()
@@ -116,6 +170,9 @@ class SDLCDashboardApp:
 
         right = ttk.Frame(middle, padding=8)
         middle.add(right, weight=2)
+        ttk.Label(right, text="Chat Bot (Role LLM)", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.chat_log = tk.Text(right, state="disabled", wrap="word", height=22)
+        self.chat_log.pack(fill="both", expand=True, pady=(6, 8))
         ttk.Label(right, text="Chat Bot", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         self.chat_log = tk.Text(right, state="disabled", wrap="word", height=22)
         self.chat_log.pack(fill="both", expand=True, pady=(6, 8))
@@ -151,6 +208,7 @@ class SDLCDashboardApp:
         self.agent_list.delete(0, tk.END)
         for agent in self.config.get("agents", []):
             self.agent_list.insert(tk.END, f"{agent.get('title')} ({agent.get('id')})")
+        self._append_chat("bot", "Dashboard ready. Select a role and send a prompt.")
 
         self.agent_list.delete(0, tk.END)
         for agent in self.config.get("agents", []):
@@ -164,11 +222,26 @@ class SDLCDashboardApp:
         self.chat_log.configure(state="disabled")
         self.chat_log.see(tk.END)
 
+    def _selected_role_id(self) -> str:
+        selected = self.agent_list.curselection()
+        if not selected:
+            return "software-developer"
+        raw = self.agent_list.get(selected[0])
+        return raw.split("(")[-1].rstrip(")")
+
     def _send_chat(self) -> None:
         text = self.chat_entry.get().strip()
         if not text:
             return
         self.chat_entry.delete(0, tk.END)
+        role_id = self._selected_role_id()
+        self._append_chat("you", f"[{role_id}] {text}")
+        answer = self.llm_manager.ask(role_id, text)
+        self._append_chat("bot", answer)
+
+    def _refresh_gpu(self) -> None:
+        self.gpu = detect_gpu_backend()
+        self.llm_manager = RoleLLMManager(self.config, self.gpu)
         self._append_chat("you", text)
 
         # lightweight rule-based chatbot routing inputs to role suggestions
@@ -192,6 +265,7 @@ class SDLCDashboardApp:
 
     def _start_workflow(self) -> None:
         self.progress["value"] = 0
+        threading.Thread(target=self._workflow_runner, daemon=True).start()
         self._append_chat("bot", "Workflow started.")
         threading.Thread(target=self._workflow_runner, daemon=True).start()
         thread = threading.Thread(target=self._workflow_runner, daemon=True)
@@ -201,6 +275,15 @@ class SDLCDashboardApp:
     def _workflow_runner(self) -> None:
         steps = self.config.get("workflows", {}).get("sprint_execution", {}).get("steps", [])
         total = max(1, len(steps))
+        for idx, step in enumerate(steps, start=1):
+            time.sleep(0.5)
+            self.progress_events.put(int((idx / total) * 100))
+            self.progress_events.put(-idx)
+
+    def _drain_progress(self) -> None:
+        steps = self.config.get("workflows", {}).get("sprint_execution", {}).get("steps", [])
+        while not self.progress_events.empty():
+            value = self.progress_events.get_nowait()
         for idx, _ in enumerate(steps, start=1):
             time.sleep(0.6)
             self.progress_events.put(int((idx / total) * 100))
@@ -223,6 +306,7 @@ class SDLCDashboardApp:
                 i = abs(value) - 1
                 if 0 <= i < len(steps):
                     self._append_chat("bot", f"Step complete: {steps[i]}")
+        if self.progress["value"] >= 100:
                 step_index = abs(value) - 1
                 if 0 <= step_index < len(steps):
                     self._append_chat("bot", f"Step complete: {steps[step_index]}")
@@ -236,6 +320,7 @@ class SDLCDashboardApp:
             "platform": self.config.get("platform", {}),
             "gpu": self.gpu,
             "agents": self.config.get("agents", []),
+            "llm_loaded_models": list(self.llm_manager.models.keys()),
             "workflow_steps": self.config.get("workflows", {}).get("sprint_execution", {}).get("steps", []),
             "progress": int(self.progress["value"]),
         }
@@ -243,6 +328,10 @@ class SDLCDashboardApp:
         messagebox.showinfo("Export Complete", f"Execution plan exported to:\n{self.output_path}")
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Windows SDLC dashboard app")
+    parser.add_argument("--config", default="agents/sdlc_agents_windows.json")
+    args = parser.parse_args()
 def run_headless(config_path: Path, output_path: Path) -> None:
     cfg = load_config(config_path)
     gpu = detect_gpu_backend()

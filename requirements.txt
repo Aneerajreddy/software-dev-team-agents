@@ -1,2 +1,3 @@
 onnxruntime-directml>=1.18.0; platform_system == "Windows"
 torch>=2.3.0; platform_system == "Windows"
+llama-cpp-python>=0.2.90

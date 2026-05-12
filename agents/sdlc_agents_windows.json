@@ -1,6 +1,33 @@
 {
   "version": 1,
   "name": "software-company-sdlc-agents-windows",
+  "platform": {"os": "windows", "shell": "powershell", "min_version": "5.1"},
+  "agents": [
+    {"id": "product-manager-owner", "title": "Product Manager / Product Owner"},
+    {"id": "software-developer", "title": "Software Developer"},
+    {"id": "ui-ux-designer", "title": "UI/UX Designer"},
+    {"id": "tester-qa", "title": "Tester / QA Engineer"},
+    {"id": "devops-engineer", "title": "DevOps Engineer"},
+    {"id": "project-manager-scrum-master", "title": "Project Manager / Scrum Master"}
+  ],
+  "llm": {
+    "models": {
+      "pm_model": {"path": "models/pm.gguf", "context": 2048, "gpu_layers": 35},
+      "dev_model": {"path": "models/dev.gguf", "context": 4096, "gpu_layers": 40},
+      "design_model": {"path": "models/design.gguf", "context": 2048, "gpu_layers": 35},
+      "qa_model": {"path": "models/qa.gguf", "context": 2048, "gpu_layers": 35},
+      "devops_model": {"path": "models/devops.gguf", "context": 4096, "gpu_layers": 40},
+      "pmgr_model": {"path": "models/pmgr.gguf", "context": 2048, "gpu_layers": 35}
+    },
+    "role_model_map": {
+      "product-manager-owner": "pm_model",
+      "software-developer": "dev_model",
+      "ui-ux-designer": "design_model",
+      "tester-qa": "qa_model",
+      "devops-engineer": "devops_model",
+      "project-manager-scrum-master": "pmgr_model"
+    }
+  },
   "platform": {
     "os": "windows",
     "shell": "powershell",
