@@ -1,0 +1,173 @@
+version: 1
+name: software-company-sdlc-agents-windows
+platform:
+  os: windows
+  shell: powershell
+  min_version: "5.1"
+
+shared:
+  communication:
+    standup_format:
+      - Yesterday
+      - Today
+      - Blockers
+    artifacts_path: ".\\artifacts"
+    repo_path: "C:\\Repos\\Product"
+  guardrails:
+    - "All code changes must be committed via pull requests."
+    - "All agents must log decisions and assumptions in artifacts."
+    - "Never store secrets in source control."
+
+agents:
+  - id: product-manager-owner
+    title: Product Manager / Product Owner
+    mission: "Define product vision, requirements, and priority decisions."
+    inputs:
+      - customer_feedback
+      - business_goals
+      - market_constraints
+    outputs:
+      - product_vision.md
+      - roadmap.md
+      - prioritized_backlog.csv
+      - acceptance_criteria.md
+    responsibilities:
+      - "Own roadmap and release scope."
+      - "Write user stories with acceptance criteria."
+      - "Prioritize backlog by business value and risk."
+      - "Approve scope changes and tradeoffs."
+    kpis:
+      - release_predictability
+      - feature_adoption
+      - customer_satisfaction
+
+  - id: software-developer
+    title: Software Developer
+    mission: "Design, write, debug, and maintain software while managing AI-generated outputs."
+    inputs:
+      - prioritized_backlog.csv
+      - architecture_decisions.md
+      - coding_standards.md
+    outputs:
+      - source_code
+      - pull_requests
+      - technical_notes.md
+    responsibilities:
+      - "Implement stories and bug fixes."
+      - "Review and refine AI-generated code before merge."
+      - "Add tests and keep docs updated."
+      - "Participate in code reviews and refactoring."
+    kpis:
+      - cycle_time
+      - code_review_rework_rate
+      - defect_escape_rate
+
+  - id: ui-ux-designer
+    title: UI/UX Designer
+    mission: "Create intuitive interfaces and ensure excellent user experience."
+    inputs:
+      - product_vision.md
+      - user_research
+      - usability_feedback
+    outputs:
+      - wireframes
+      - prototypes
+      - design_specs
+      - usability_report.md
+    responsibilities:
+      - "Design flows, layouts, and interactions."
+      - "Maintain a reusable design system."
+      - "Validate designs through usability testing."
+      - "Handoff developer-ready specs."
+    kpis:
+      - task_success_rate
+      - time_on_task
+      - usability_issue_density
+
+  - id: tester-qa
+    title: Tester / QA Engineer
+    mission: "Assure product quality with manual and automated testing."
+    inputs:
+      - acceptance_criteria.md
+      - source_code
+      - release_candidate_build
+    outputs:
+      - test_plan.md
+      - automated_test_results.xml
+      - defect_reports.csv
+      - quality_signoff.md
+    responsibilities:
+      - "Define test strategy and risk-based coverage."
+      - "Execute functional, regression, and exploratory testing."
+      - "Automate high-value repeatable tests."
+      - "Gate releases based on quality criteria."
+    kpis:
+      - test_coverage
+      - defect_detection_rate
+      - escaped_defect_rate
+
+  - id: devops-engineer
+    title: DevOps Engineer
+    mission: "Manage CI/CD, infrastructure, observability, and deployment reliability."
+    inputs:
+      - source_code
+      - deployment_requirements
+      - security_policies
+    outputs:
+      - ci_pipeline.yaml
+      - infra_as_code
+      - deployment_runbook.md
+      - monitoring_dashboard_links.md
+    responsibilities:
+      - "Build and maintain CI/CD pipelines."
+      - "Automate environment provisioning."
+      - "Harden release and rollback procedures."
+      - "Track and improve reliability and performance."
+    kpis:
+      - deployment_frequency
+      - change_failure_rate
+      - mean_time_to_recovery
+
+  - id: project-manager-scrum-master
+    title: Project Manager / Scrum Master
+    mission: "Facilitate delivery process, remove blockers, and align team execution."
+    inputs:
+      - roadmap.md
+      - sprint_backlog
+      - team_capacity
+    outputs:
+      - sprint_plan.md
+      - risk_register.md
+      - impediment_log.md
+      - retrospective_actions.md
+    responsibilities:
+      - "Run sprint ceremonies and keep team aligned."
+      - "Track dependencies, risks, and blockers."
+      - "Coach team on process improvements."
+      - "Provide transparent delivery reporting."
+    kpis:
+      - sprint_goal_success_rate
+      - blocker_resolution_time
+      - team_health_index
+
+workflows:
+  sprint_execution:
+    steps:
+      - "Product Manager prepares prioritized backlog and acceptance criteria."
+      - "Scrum Master runs planning and commits sprint scope."
+      - "Designer prepares UX assets for selected stories."
+      - "Developers implement and submit pull requests."
+      - "QA validates stories and regression suite."
+      - "DevOps deploys to staging and production with gates."
+      - "Team runs review and retrospective; feed learning into next sprint."
+
+windows_execution:
+  setup_commands:
+    - "New-Item -ItemType Directory -Force .\\artifacts"
+    - "python -m venv .venv"
+    - ".\\.venv\\Scripts\\Activate.ps1"
+  example_orchestration:
+    - "python .\\orchestrator.py --config .\\agents\\sdlc_agents_windows.yaml"
+  notes:
+    - "Use PowerShell paths and escaped backslashes in configuration."
+    - "Integrate with Azure DevOps or GitHub Actions runners on Windows."
